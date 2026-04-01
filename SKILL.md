@@ -456,6 +456,8 @@ python scripts/cph/cph_alarm_summary.py \
 | `ces_export_cph_bandwidth.py` | CSV 导出 | ~5 分钟 |
 | `check_progress.py` | 检查进度 | <1 秒 |
 | `lts/lts_alarm_query.py` | LTS 告警查询 | <10 秒 |
+| `lts/lts_logstream_query.py` | LTS 日志流查询 | <10 秒 |
+| `lts/alarm_logstream_mapping.py` | 告警 - 日志流映射 | <5 秒 |
 
 ---
 
@@ -494,6 +496,91 @@ python scripts/lts/lts_alarm_query.py --action=logs \
 
 # 5. 导出全部数据（JSON 格式）
 python scripts/lts/lts_alarm_query.py --action=all --json > lts_export.json
+
+---
+
+## 📂 LTS 日志流查询
+
+### 使用场景
+
+| 场景 | 推荐方式 |
+|------|---------||
+| 浏览所有日志组 | `lts_logstream_query.py --action=groups` |
+| 查询日志流列表 | `lts_logstream_query.py --action=streams --group-id=<ID>` |
+| 查询日志内容 | `lts_logstream_query.py --action=query --group-id=<ID> --stream-id=<ID>` |
+| 交互式查询 | `lts_logstream_query.py` (无参数) |
+| 告警规则映射 | `alarm_logstream_mapping.py --action=mapping` |
+| 根据告警查日志 | `alarm_logstream_mapping.py --action=query --rule-name=<规则名>` |
+
+### 快速开始
+
+```bash
+# 1. 交互式查询（推荐新手）
+python scripts/lts/lts_logstream_query.py
+
+# 2. 查询所有日志组
+python scripts/lts/lts_logstream_query.py --action=groups
+
+# 3. 查询指定日志组的日志流
+python scripts/lts/lts_logstream_query.py \
+  --action=streams \
+  --group-id=b6b9332b-091f-4b22-b810-264318d2d664
+
+# 4. 查询日志内容（最近 6 小时 ERROR 日志）
+python scripts/lts/lts_logstream_query.py \
+  --action=query \
+  --group-id=b6b9332b-091f-4b22-b810-264318d2d664 \
+  --stream-id=a1b2c3d4-e5f6-7890-abcd-ef1234567890 \
+  --keywords="ERROR" \
+  --hours=6 \
+  --limit=500
+
+# 5. 导出日志到文件
+python scripts/lts/lts_logstream_query.py \
+  --action=query \
+  --group-id=<日志组 ID> \
+  --stream-id=<日志流 ID> \
+  --keywords="EXCEPTION" \
+  --hours=24 \
+  --output=error_logs.json
+```
+
+### 告警规则 - 日志流映射
+
+```bash
+# 1. 生成映射表
+python scripts/lts/alarm_logstream_mapping.py --action=mapping
+
+# 2. 根据告警规则查询日志
+python scripts/lts/alarm_logstream_mapping.py \
+  --action=query \
+  --rule-name=trade-error-alarm \
+  --hours=6 \
+  --limit=200
+```
+
+### 常见日志组
+
+| 日志组 | 典型日志流 | 用途 |
+|--------|-----------|------|
+| `lts-trade` | trade-api, trade-order | 核心业务日志 |
+| `lts-gateway` | gateway-access, gateway-error | 网关日志 |
+| `lts-slow-logs` | mysql-slow, redis-slow | 慢查询日志 |
+| `lts-cc-bilog` | cph-controller, cph-agent | 云手机控制日志 |
+| `lts-vsbo` | vsbo-api, vsbo-monitor | 虚拟服务器日志 |
+| `lts-osbo` | osbo-kernel, osbo-system | 操作系统日志 |
+
+---
+
+## 🐛 故障排查标准流程
+
+```
+1️⃣ 收到告警 → 2️⃣ 查询告警规则 → 3️⃣ 生成映射 → 4️⃣ 查询日志 → 5️⃣ 分析定位
+```
+
+详见：[LTS 日志流查询使用指南](references/lts-logstream-guide.md)
+
+---
 
 # 6. 交互式菜单
 python scripts/lts/lts_alarm_query.py --interactive
