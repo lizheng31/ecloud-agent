@@ -13,7 +13,12 @@ import subprocess
 import json
 import sys
 import os
+import io
 from typing import List, Dict
+
+# 设置 UTF-8 编码（Windows 兼容）
+if sys.platform == 'win32':
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 
 # 脚本路径
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))

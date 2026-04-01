@@ -16,8 +16,14 @@ import requests
 import json
 import time
 import os
+import sys
+import io
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
+
+# 设置 UTF-8 编码（Windows 兼容）
+if sys.platform == 'win32':
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 
 # ==================== 配置 ====================
 
