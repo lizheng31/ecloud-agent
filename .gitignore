@@ -28,6 +28,11 @@ wheels/
 .installed.cfg
 *.egg
 
+# 数据文件（可选）
+data/*.json
+reports/*.csv
+*.log
+
 # IDE
 .vscode/
 .idea/
@@ -35,7 +40,6 @@ wheels/
 *.swo
 *~
 
-# 数据文件（可选）
-data/*.json
-reports/*.csv
-*.log
+# OS
+.DS_Store
+Thumbs.db
