@@ -30,7 +30,17 @@ pip install -r requirements.txt
 
 ### 3. 配置凭证
 
-脚本会**自动加载仓库根目录下的 `.ecloud-credentials`**，因此配置一次后可直接执行，无需每次手工输入或临时设置环境变量。
+脚本会按以下优先级自动加载凭证，因此配置一次后可直接执行：
+
+1. **运行环境变量**
+2. **Windows 凭据管理器**（目标名默认：`ecloud-agent`）
+3. **仓库根目录下的 `.ecloud-credentials`**
+
+#### 方式 A：Windows 凭据管理器（推荐，Windows）
+
+把 AK/SK 保存到 Windows 凭据管理器后，脚本可直接运行，无需再手工输入。
+
+#### 方式 B：本地凭证文件
 
 复制示例配置文件并填入真实凭证：
 
@@ -47,7 +57,7 @@ ECLOUD_PROJECT_NAME=CIDC-RP-12
 ECLOUD_PROJECT_ID=你的项目 ID
 ```
 
-也支持外部环境变量覆盖本地文件配置。
+也支持外部环境变量覆盖 Windows 凭据管理器或本地文件配置。
 
 ### 4. 使用示例
 

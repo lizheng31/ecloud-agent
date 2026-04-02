@@ -25,7 +25,7 @@ LTS 日志告警查询工具 - ecloud-agent 技能组件
   pip install requests python-dotenv
 
 作者：ecloud-agent
-版本：1.1.0
+版本：1.2.0
 """
 
 import requests
@@ -36,6 +36,8 @@ import argparse
 from datetime import datetime, timedelta
 from pathlib import Path
 import os
+import ctypes
+from ctypes import wintypes
 from dotenv import load_dotenv
 
 if sys.platform == "win32":
@@ -47,15 +49,99 @@ try:
 except ImportError:
     pass
 
+CREDENTIAL_SOURCE = "default"
+LOADED_CREDENTIAL_FILE = None
+WINCRED_TARGET = os.getenv("ECLOUD_WINDOWS_CREDENTIAL_TARGET", "ecloud-agent")
+
+
+def _load_windows_credentials(target_name: str):
+    """从 Windows 凭据管理器读取通用凭据。"""
+    if sys.platform != "win32":
+        return None
+
+    CRED_TYPE_GENERIC = 1
+
+    class FILETIME(ctypes.Structure):
+        _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
+
+    class CREDENTIALW(ctypes.Structure):
+        _fields_ = [
+            ("Flags", wintypes.DWORD),
+            ("Type", wintypes.DWORD),
+            ("TargetName", wintypes.LPWSTR),
+            ("Comment", wintypes.LPWSTR),
+            ("LastWritten", FILETIME),
+            ("CredentialBlobSize", wintypes.DWORD),
+            ("CredentialBlob", ctypes.POINTER(ctypes.c_byte)),
+            ("Persist", wintypes.DWORD),
+            ("AttributeCount", wintypes.DWORD),
+            ("Attributes", ctypes.c_void_p),
+            ("TargetAlias", wintypes.LPWSTR),
+            ("UserName", wintypes.LPWSTR),
+        ]
+
+    advapi32 = ctypes.WinDLL("Advapi32.dll")
+    cred_ptr = ctypes.POINTER(CREDENTIALW)()
+    CredReadW = advapi32.CredReadW
+    CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.POINTER(CREDENTIALW))]
+    CredReadW.restype = wintypes.BOOL
+    CredFree = advapi32.CredFree
+    CredFree.argtypes = [ctypes.c_void_p]
+    CredFree.restype = None
+
+    ok = CredReadW(target_name, CRED_TYPE_GENERIC, 0, ctypes.byref(cred_ptr))
+    if not ok:
+        return None
+
+    try:
+        cred = cred_ptr.contents
+        blob_size = int(cred.CredentialBlobSize)
+        if blob_size <= 0:
+            return None
+        blob = ctypes.string_at(cred.CredentialBlob, blob_size)
+        text = blob.decode("utf-16-le") if blob_size % 2 == 0 else blob.decode("utf-8")
+        data = json.loads(text)
+        if isinstance(data, dict):
+            return data
+        return None
+    except Exception:
+        return None
+    finally:
+        CredFree(cred_ptr)
+
+
+def load_windows_credentials(target_name: str = None):
+    """将 Windows 凭据管理器中的配置注入到环境变量。"""
+    global CREDENTIAL_SOURCE
+    target = target_name or WINCRED_TARGET
+    data = _load_windows_credentials(target)
+    if not data:
+        return None
+
+    mapping = {
+        "ECLOUD_AK": data.get("ECLOUD_AK") or data.get("ak"),
+        "ECLOUD_SK": data.get("ECLOUD_SK") or data.get("sk"),
+        "ECLOUD_PROJECT_NAME": data.get("ECLOUD_PROJECT_NAME") or data.get("project_name"),
+        "ECLOUD_PROJECT_ID": data.get("ECLOUD_PROJECT_ID") or data.get("project_id"),
+        "ECLOUD_DOMAIN_ID": data.get("ECLOUD_DOMAIN_ID") or data.get("domain_id"),
+        "ECLOUD_IAM_HOST": data.get("ECLOUD_IAM_HOST") or data.get("iam_host"),
+        "ECLOUD_LTS_HOST": data.get("ECLOUD_LTS_HOST") or data.get("lts_host"),
+    }
+
+    injected = False
+    for key, value in mapping.items():
+        if value and not os.getenv(key):
+            os.environ[key] = str(value)
+            injected = True
+
+    if injected:
+        CREDENTIAL_SOURCE = f"windows-credential-manager:{target}"
+    return data
+
 
 def load_local_credentials():
-    """自动加载本地凭证文件。
-
-    搜索顺序：
-    1. 当前工作目录下的 .ecloud-credentials
-    2. 脚本所在目录逐级向上的 .ecloud-credentials
-    3. 用户主目录下的 .ecloud-credentials
-    """
+    """自动加载本地凭证文件。"""
+    global LOADED_CREDENTIAL_FILE, CREDENTIAL_SOURCE
     candidates = []
 
     cwd_file = Path.cwd() / ".ecloud-credentials"
@@ -67,7 +153,6 @@ def load_local_credentials():
 
     candidates.append(Path.home() / ".ecloud-credentials")
 
-    loaded = None
     seen = set()
     for candidate in candidates:
         candidate_str = str(candidate)
@@ -76,15 +161,17 @@ def load_local_credentials():
         seen.add(candidate_str)
         if candidate.exists() and candidate.is_file():
             load_dotenv(candidate, override=False)
-            loaded = candidate
-            break
-    return loaded
+            LOADED_CREDENTIAL_FILE = candidate
+            if CREDENTIAL_SOURCE == "default":
+                CREDENTIAL_SOURCE = f"file:{candidate}"
+            return candidate
+    return None
 
 
-LOADED_CREDENTIAL_FILE = load_local_credentials()
+# 优先级：运行环境变量 > Windows 凭据管理器 > 本地 .ecloud-credentials > 默认值
+load_windows_credentials()
+load_local_credentials()
 
-# ============ 配置（从环境变量或配置文件读取） ============
-# 优先级：运行环境变量 > 本地 .ecloud-credentials > 默认值
 AK = os.getenv("ECLOUD_AK", "WVG770HRR2GXK4CDOXPE")
 SK = os.getenv("ECLOUD_SK", "0FBGQ5SFbSLx6PRurKf85Weo7dXyY8rCfX4uMMvT")
 PROJECT_NAME = os.getenv("ECLOUD_PROJECT_NAME", "CIDC-RP-12")
@@ -303,7 +390,9 @@ def main():
 
     if args.show_config:
         print("当前配置：")
-        print(f"  凭证文件: {LOADED_CREDENTIAL_FILE or '未加载（使用环境变量或内置默认值）'}")
+        print(f"  凭证来源: {CREDENTIAL_SOURCE}")
+        print(f"  凭证文件: {LOADED_CREDENTIAL_FILE or '未加载'}")
+        print(f"  Windows 凭据目标: {WINCRED_TARGET}")
         print(f"  ECLOUD_AK: {AK[:6]}***{AK[-4:] if len(AK) > 10 else ''}")
         print(f"  ECLOUD_PROJECT_NAME: {PROJECT_NAME}")
         print(f"  ECLOUD_PROJECT_ID: {PROJECT_ID}")
