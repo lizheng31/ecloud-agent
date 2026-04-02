@@ -30,6 +30,8 @@ pip install -r requirements.txt
 
 ### 3. 配置凭证
 
+脚本会**自动加载仓库根目录下的 `.ecloud-credentials`**，因此配置一次后可直接执行，无需每次手工输入或临时设置环境变量。
+
 复制示例配置文件并填入真实凭证：
 
 ```bash
@@ -44,6 +46,8 @@ ECLOUD_SK=你的 SK
 ECLOUD_PROJECT_NAME=CIDC-RP-12
 ECLOUD_PROJECT_ID=你的项目 ID
 ```
+
+也支持外部环境变量覆盖本地文件配置。
 
 ### 4. 使用示例
 

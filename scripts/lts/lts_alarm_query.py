@@ -22,10 +22,10 @@ LTS 日志告警查询工具 - ecloud-agent 技能组件
   python scripts/lts/lts_alarm_query.py --action=logs --log-stream-id=xxx --keywords="ERROR"
 
 依赖：
-  pip install requests
+  pip install requests python-dotenv
 
 作者：ecloud-agent
-版本：1.0.0
+版本：1.1.0
 """
 
 import requests
@@ -34,6 +34,9 @@ import sys
 import io
 import argparse
 from datetime import datetime, timedelta
+from pathlib import Path
+import os
+from dotenv import load_dotenv
 
 if sys.platform == "win32":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
@@ -44,10 +47,44 @@ try:
 except ImportError:
     pass
 
-# ============ 配置（从环境变量或配置文件读取） ============
-# 优先级：环境变量 > 配置文件 > 默认值
-import os
 
+def load_local_credentials():
+    """自动加载本地凭证文件。
+
+    搜索顺序：
+    1. 当前工作目录下的 .ecloud-credentials
+    2. 脚本所在目录逐级向上的 .ecloud-credentials
+    3. 用户主目录下的 .ecloud-credentials
+    """
+    candidates = []
+
+    cwd_file = Path.cwd() / ".ecloud-credentials"
+    candidates.append(cwd_file)
+
+    script_dir = Path(__file__).resolve().parent
+    for parent in [script_dir, *script_dir.parents]:
+        candidates.append(parent / ".ecloud-credentials")
+
+    candidates.append(Path.home() / ".ecloud-credentials")
+
+    loaded = None
+    seen = set()
+    for candidate in candidates:
+        candidate_str = str(candidate)
+        if candidate_str in seen:
+            continue
+        seen.add(candidate_str)
+        if candidate.exists() and candidate.is_file():
+            load_dotenv(candidate, override=False)
+            loaded = candidate
+            break
+    return loaded
+
+
+LOADED_CREDENTIAL_FILE = load_local_credentials()
+
+# ============ 配置（从环境变量或配置文件读取） ============
+# 优先级：运行环境变量 > 本地 .ecloud-credentials > 默认值
 AK = os.getenv("ECLOUD_AK", "WVG770HRR2GXK4CDOXPE")
 SK = os.getenv("ECLOUD_SK", "0FBGQ5SFbSLx6PRurKf85Weo7dXyY8rCfX4uMMvT")
 PROJECT_NAME = os.getenv("ECLOUD_PROJECT_NAME", "CIDC-RP-12")
@@ -260,9 +297,20 @@ def main():
     parser.add_argument("--limit", type=int, default=50, help="返回条数限制")
     parser.add_argument("--json", action="store_true", help="输出 JSON 格式")
     parser.add_argument("--interactive", action="store_true", help="交互式菜单模式")
-    
+    parser.add_argument("--show-config", action="store_true", help="显示当前加载的配置来源（不输出完整密钥）")
+
     args = parser.parse_args()
-    
+
+    if args.show_config:
+        print("当前配置：")
+        print(f"  凭证文件: {LOADED_CREDENTIAL_FILE or '未加载（使用环境变量或内置默认值）'}")
+        print(f"  ECLOUD_AK: {AK[:6]}***{AK[-4:] if len(AK) > 10 else ''}")
+        print(f"  ECLOUD_PROJECT_NAME: {PROJECT_NAME}")
+        print(f"  ECLOUD_PROJECT_ID: {PROJECT_ID}")
+        print(f"  ECLOUD_IAM_HOST: {IAM_HOST}")
+        print(f"  ECLOUD_LTS_HOST: {LTS_HOST}")
+        return
+
     # 获取 Token
     token = get_token()
     if not token:
